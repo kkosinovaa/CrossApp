@@ -1,10 +1,19 @@
-﻿using Core;
+﻿
+using Cli.Notifications;
+using Core;
 using Core.Abstractions;
 using Core.Domain;
 using Core.Dto;
+using Core.Events;
 using Core.Import;
 using Core.Services;
 using Core.Storage;
+
+if (args.Contains("--lab06"))
+{
+    RunLab06(args);
+    return;
+}
 
 if (args.Length > 0 && args[0] == "--lab04")
 {
@@ -73,6 +82,171 @@ foreach (OrderDomainDto item in result.Items.Take(5))
 foreach (string error in result.Errors)
     Console.WriteLine($"Помилка: {error}");
 
+static void RunLab06(string[] args)
+{
+    Console.WriteLine("=== Лабораторна робота 6 ===");
+
+    IOrderStore baseStore = StoreFactory.Create(args);
+
+    IOrderStore store = args.Contains("--cache")
+        ? new CachingOrderStore(baseStore)
+        : baseStore;
+
+    OrderService service = new(store);
+
+    Console.WriteLine($"Сховище: {baseStore.GetType().Name}");
+    Console.WriteLine(
+        $"Кеш: {(args.Contains("--cache") ? "увімкнено" : "вимкнено")}");
+
+    string logPath = Path.Combine(
+        AppContext.BaseDirectory, "logs", "app.log");
+
+    Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+    File.WriteAllText(logPath, string.Empty);
+
+    void OnOrderChanged(object? sender, OrderChangedEventArgs e)
+    {
+        string line =
+            $"{e.At:HH:mm:ss} {e.Kind,-15} {e.OrderId} " +
+            $"| позицій: {e.LinesCount} | сума: {e.Total:F2} грн";
+
+        Console.WriteLine(line);
+        File.AppendAllText(logPath, line + Environment.NewLine);
+    }
+
+    service.Changed += OnOrderChanged;
+
+    int changes = 0;
+    service.Changed += (_, _) => changes++;
+
+    Console.WriteLine();
+    Console.WriteLine("=== Успішні операції ===");
+
+    Order order = service.CreateOrder("C-001", "2026-11-16");
+
+    service.AddLine(
+        order.Id, "P-001", "Ноутбук", 25000m, 1);
+
+    service.AddLine(
+        order.Id, "P-002", "Мишка", 750m, 2);
+
+    service.Confirm(order.Id);
+
+    Console.WriteLine($"Подій отримано: {changes}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Відписка від події ===");
+
+    service.Changed -= OnOrderChanged;
+
+    Console.WriteLine("Обробник логування відписано.");
+
+    Order anotherOrder = service.CreateOrder(
+        "C-002", "2026-11-16");
+
+    Console.WriteLine(
+        $"Нове замовлення створено: {anotherOrder.Id}");
+
+    Console.WriteLine($"Подій отримано: {changes}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Сценарії відмови ===");
+
+    TryDo("Неіснуюче замовлення", () =>
+        service.Confirm("UNKNOWN-999"));
+
+    TryDo("Додавання після підтвердження", () =>
+        service.AddLine(
+            order.Id, "P-003", "Клавіатура", 1200m, 1));
+
+    Console.WriteLine($"Подій після помилок: {changes}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Пошук через Func ===");
+
+    IReadOnlyList<Order> expensiveOrders = service.Search(
+        current => current.Total >= 1000m);
+
+    Console.WriteLine(
+        $"Замовлень на суму від 1000 грн: {expensiveOrders.Count}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Підсумок основного завдання ===");
+
+    Console.WriteLine($"Усього замовлень: {service.All().Count}");
+    Console.WriteLine($"Подій отримано: {changes}");
+    Console.WriteLine($"Лог-файл: {logPath}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Додаткове завдання 1: NotificationSink та DI ===");
+
+    string sinkLogPath = Path.Combine(
+        AppContext.BaseDirectory, "logs", "sink.log");
+
+    File.WriteAllText(sinkLogPath, string.Empty);
+
+    INotificationSink notificationSink =
+        new CompositeNotificationSink(
+            new ConsoleSink(),
+            new FileSink(sinkLogPath));
+
+    IOrderStore extraStore =
+        new InMemoryOrderStore(SampleData.Orders());
+
+    OrderService serviceWithSink = new(
+        extraStore,
+        notificationSink);
+
+    Order extraOrder = serviceWithSink.CreateOrder(
+        "C-003", "2026-11-16");
+
+    serviceWithSink.AddLine(
+        extraOrder.Id, "P-004", "Монітор", 8500m, 1);
+
+    serviceWithSink.Confirm(extraOrder.Id);
+
+    Console.WriteLine(
+        $"DI-сповіщення збережено у: {sinkLogPath}");
+
+    Console.WriteLine();
+    Console.WriteLine("=== Додаткове завдання 2: Action<string> ===");
+
+    string csvPath = Path.Combine("data", "sample.csv");
+
+    if (File.Exists(csvPath))
+    {
+        int skippedRows = 0;
+
+        Action<string> reportSkipped = message =>
+        {
+            skippedRows++;
+
+            Console.WriteLine(
+                $"[Імпорт] Пропущено: {message}");
+        };
+
+        ImportResult<OrderDomainDto> importResult =
+            OrderCsvImporter.Load(csvPath, reportSkipped);
+
+        Console.WriteLine(
+            $"Успішно імпортовано: {importResult.Items.Count}");
+
+        Console.WriteLine(
+            $"Пропущено рядків: {skippedRows}");
+
+        Console.WriteLine(
+            $"Помилок у результаті: {importResult.Errors.Count}");
+    }
+    else
+    {
+        Console.WriteLine(
+            $"Тестовий CSV-файл не знайдено: {Path.GetFullPath(csvPath)}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine("=== Лабораторна робота 6 завершена ===");
+}
+
 static void RunLab05(string[] args)
 {
     Console.WriteLine("=== Лабораторна робота 5 ===");
@@ -86,7 +260,8 @@ static void RunLab05(string[] args)
     OrderService service = new(store);
 
     Console.WriteLine($"Сховище: {baseStore.GetType().Name}");
-    Console.WriteLine($"Кеш: {(args.Contains("--cache") ? "увімкнено" : "вимкнено")}");
+    Console.WriteLine(
+        $"Кеш: {(args.Contains("--cache") ? "увімкнено" : "вимкнено")}");
     Console.WriteLine($"Було замовлень: {service.All().Count}");
 
     Console.WriteLine();
@@ -178,6 +353,7 @@ static void RunLab04()
     }
 
     order.Confirm();
+
     Console.WriteLine("Замовлення підтверджено");
     Console.WriteLine(order);
 
@@ -284,7 +460,8 @@ static void RunLab04()
 
     Order restoredOrder = Order.FromDto(testOrder.ToDto());
 
-    Console.WriteLine($"Статус після відновлення: {restoredOrder.Status}");
+    Console.WriteLine(
+        $"Статус після відновлення: {restoredOrder.Status}");
 }
 
 static void TryDo(string title, Action action)
@@ -292,7 +469,9 @@ static void TryDo(string title, Action action)
     try
     {
         action();
-        Console.WriteLine($"{title}: помилка НЕ спрацювала");
+
+        Console.WriteLine(
+            $"{title}: помилка НЕ спрацювала");
     }
     catch (Exception ex)
     {
