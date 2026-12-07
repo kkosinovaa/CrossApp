@@ -224,3 +224,101 @@ dotnet run --project src/Cli --framework net10.0 -- report-benchmark
 ```
 
 Джерелом залишається `IEnumerable<Order>`, результати звітів — `record` DTO або іменований кортеж. Порожнє джерело обробляється, топ має другий ключ сортування. PLINQ та LINQ to SQL не використовуються.
+
+## Лабораторна робота №10 — Minimal API
+
+Домен: **Замовлення**. API використовує той самий Core, що й CLI. У пам'яті
+завантажуються 18 демонстраційних замовлень; зміни діють до перезапуску API.
+У Core не додано залежностей від ASP.NET. API повертає власні DTO, а не доменні об'єкти.
+
+### Запуск та перевірка
+
+```bash
+dotnet build
+dotnet test
+dotnet run --project src/Cli --framework net10.0 -- report-top
+dotnet run --project src/Api --launch-profile http --urls http://localhost:5080
+```
+
+- API: http://localhost:5080/api/orders
+- Health: http://localhost:5080/health
+- Scalar: http://localhost:5080/scalar/v1
+- OpenAPI: http://localhost:5080/openapi/v1.json
+
+Scalar та OpenAPI доступні лише в Development. Профіль `http` у launchSettings.json
+встановлює Development та порт 5080. Production можна запустити без профілю
+(`ASPNETCORE_ENVIRONMENT=Production dotnet run --project src/Api --no-launch-profile --urls http://localhost:5080` у Git Bash).
+Валюта визначена в `appsettings.json` (`Orders:Currency`, типово `UAH`),
+її можна перевизначити змінною середовища `Orders__Currency` до запуску API.
+
+### HTTP-контракт
+
+| Метод | Маршрут | Тіло | Коди |
+|---|---|---|---|
+| GET | `/api/orders` | — | 200 |
+| GET | `/api/orders/{id}` | — | 200, 404 |
+| POST | `/api/orders` | SaveOrderRequest | 201, 400, 409 |
+| PUT | `/api/orders/{id}` | SaveOrderRequest | 200, 400, 404, 409 |
+| DELETE | `/api/orders/{id}` | — | 204, 404 |
+| GET | `/api/orders/{id}/total` | — | 200, 404 |
+
+POST генерує id і повертає заголовок Location. PUT повністю замінює вміст чернетки,
+зберігаючи id; повторення того самого PUT не змінює результат. Зміна підтвердженого
+або скасованого замовлення дає 409, щоб не порушувати доменні правила.
+`customer` — ID клієнта, `createdAt` — дата yyyy-MM-dd, `lines` — масив позицій.
+Валідація повертає 400 з ValidationProblemDetails (словник `errors`), зокрема для
+порожнього списку, невалідної дати, порожніх рядків і недодатних ціни/кількості.
+Обмеження API: 100 символів для ID, 200 для назви товару, 1000 позицій,
+кількість до 1 000 000 і ціна до 1 000 000 000. Це також запобігає переповненню суми.
+Некоректний формат JSON повертає 400; необроблені винятки — без stack trace.
+
+### curl (Git Bash)
+
+```bash
+curl -i http://localhost:5080/api/orders
+curl -i -X POST http://localhost:5080/api/orders \
+  -H 'Content-Type: application/json' \
+  -d '{"customer":"C-008","createdAt":"2026-12-07","lines":[{"productId":"P-101","productName":"Coffee","quantity":2,"price":120},{"productId":"P-102","productName":"Tea","quantity":1,"price":80}]}'
+```
+
+Скопіюйте id з відповіді POST, підставте замість `PASTE_ID`:
+
+```bash
+ID='PASTE_ID'
+curl -i "http://localhost:5080/api/orders/$ID"
+curl -i -X PUT "http://localhost:5080/api/orders/$ID" \
+  -H 'Content-Type: application/json' \
+  -d '{"customer":"C-008","createdAt":"2026-12-07","lines":[{"productId":"P-101","productName":"Coffee","quantity":3,"price":150}]}'
+curl -i "http://localhost:5080/api/orders/$ID/total"
+curl -i -X PUT "http://localhost:5080/api/orders/$ID" \
+  -H 'Content-Type: application/json' \
+  -d '{"customer":"C-008","createdAt":"2026-12-07","lines":[{"productId":"P-101","productName":"","quantity":3,"price":150}]}'
+curl -i -X DELETE "http://localhost:5080/api/orders/$ID"
+curl -i "http://localhost:5080/api/orders/$ID"
+```
+
+Очікувана послідовність: 201 → 200 → 200 → 200 (450 UAH) → 400 → 204 → 404.
+`src/Api/Api.http` містить ці та додаткові запити (у клієнтах без підтримки змінних
+відповіді вручну підставити id). Автоматична HTTP-перевірка в окремому терміналі:
+
+```bash
+python scripts/lab10_smoke.py
+```
+
+### DI, асинхронний контракт та помилки
+
+`IOrderStore` зареєстровано як Singleton: один екземпляр протягом життя API.
+`InMemoryOrderStore` захищає операції над словником через lock; PUT замінює
+чернетку атомарно відносно інших операцій API. API не змінює збережені об'єкти
+на місці, а створює новий валідний Order для PUT. Обробники отримують IOrderStore
+з DI та передають CancellationToken до Task-методів. Операції в пам'яті швидкі й
+завершуються синхронно; Task тут визначає контракт для майбутнього EF Core,
+а не імітує асинхронне I/O. Старі синхронні методи збережено для CLI.
+`AddProblemDetails`, `UseExceptionHandler`, `UseStatusCodePages` стандартизують
+помилки; DomainException обробляється як 409 у відповідних маршрутах.
+
+З попередніх робіт додано необхідний мінімум: DomainException (успадкований від
+InvalidOperationException для сумісності зі старим CLI), Task-контракт і
+CancellationToken, 7 модульних тестів, конфігурацію API та валюту. Окремі завдання
+ЛР8/9 (асинхронний імпорт, Ctrl+C у CLI, файловий JSON-експорт, user-secrets)
+не входять до цього оновлення. Методичка ЛР10 дозволяє InMemory-сховище.

@@ -53,8 +53,8 @@ public sealed class OrderService
         int quantity)
     {
         Order order = _store.GetById(orderId)
-            ?? throw new InvalidOperationException(
-                $"Замовлення з id={orderId} не знайдено.");
+            ?? throw new DomainException(
+                $"Р—Р°РјРѕРІР»РµРЅРЅСЏ Р· id={orderId} РЅРµ Р·РЅР°Р№РґРµРЅРѕ.");
 
         order.AddLine(productId, name, price, quantity);
 
@@ -66,8 +66,8 @@ public sealed class OrderService
     public void Confirm(string orderId)
     {
         Order order = _store.GetById(orderId)
-            ?? throw new InvalidOperationException(
-                $"Замовлення з id={orderId} не знайдено.");
+            ?? throw new DomainException(
+                $"Р—Р°РјРѕРІР»РµРЅРЅСЏ Р· id={orderId} РЅРµ Р·РЅР°Р№РґРµРЅРѕ.");
 
         order.Confirm();
 

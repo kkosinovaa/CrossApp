@@ -1,0 +1,82 @@
+@baseUrl = http://localhost:5080
+
+### Health
+GET {{baseUrl}}/health
+
+### List
+GET {{baseUrl}}/api/orders
+
+### Create (201 + Location)
+# @name create
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customer": "C-008",
+  "createdAt": "2026-12-07",
+  "lines": [
+    { "productId": "P-101", "productName": "Кава", "quantity": 2, "price": 120 },
+    { "productId": "P-102", "productName": "Чай", "quantity": 1, "price": 80 }
+  ]
+}
+
+### Read (200, total 320)
+GET {{baseUrl}}/api/orders/{{create.response.body.$.id}}
+
+### Replace (200, total 450)
+PUT {{baseUrl}}/api/orders/{{create.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "customer": "C-008",
+  "createdAt": "2026-12-07",
+  "lines": [
+    { "productId": "P-101", "productName": "Кава", "quantity": 3, "price": 150 }
+  ]
+}
+
+### Calculate total (200, 450 UAH)
+GET {{baseUrl}}/api/orders/{{create.response.body.$.id}}/total
+
+### Invalid PUT (400)
+PUT {{baseUrl}}/api/orders/{{create.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "customer": "C-008",
+  "createdAt": "2026-12-07",
+  "lines": [{ "productId": "P-101", "productName": "", "quantity": 3, "price": 150 }]
+}
+
+### Empty lines (400)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customer": "C-008",
+  "createdAt": "2026-12-07",
+  "lines": []
+}
+
+### Invalid type (400)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customer": "C-008",
+  "createdAt": "2026-12-07",
+  "lines": [{ "productId": "P-101", "productName": "Кава", "quantity": "abc", "price": 150 }]
+}
+
+### Missing body (400)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+### Delete (204)
+DELETE {{baseUrl}}/api/orders/{{create.response.body.$.id}}
+
+### Verify deletion (404)
+GET {{baseUrl}}/api/orders/{{create.response.body.$.id}}
+
+### OpenAPI
+GET {{baseUrl}}/openapi/v1.json

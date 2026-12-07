@@ -17,14 +17,14 @@ public static class OrderPolicy
         List<Order> orders = existingOrders.ToList();
 
         if (orders.Any(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"Замовлення {id} вже існує");
+            throw new DomainException($"Р—Р°РјРѕРІР»РµРЅРЅСЏ {id} РІР¶Рµ С–СЃРЅСѓС”");
 
         int activeCount = orders.Count(o =>
             string.Equals(o.CustomerId, customer.Id, StringComparison.OrdinalIgnoreCase)
             && o.Status != OrderStatus.Cancelled);
 
         if (activeCount >= 5)
-            throw new InvalidOperationException($"Клієнт {customer.Id} вже має 5 активних замовлень");
+            throw new DomainException($"РљР»С–С”РЅС‚ {customer.Id} РІР¶Рµ РјР°С” 5 Р°РєС‚РёРІРЅРёС… Р·Р°РјРѕРІР»РµРЅСЊ");
 
         return order;
     }

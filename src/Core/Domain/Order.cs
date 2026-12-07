@@ -25,14 +25,14 @@ public sealed class Order
     public static Order Create(string id, string customerId, string date)
     {
         if (string.IsNullOrWhiteSpace(id))
-            throw new ArgumentException("ID замовлення не може бути порожнім", nameof(id));
+            throw new ArgumentException("ID Р·Р°РјРѕРІР»РµРЅРЅСЏ РЅРµ РјРѕР¶Рµ Р±СѓС‚Рё РїРѕСЂРѕР¶РЅС–Рј", nameof(id));
 
         if (string.IsNullOrWhiteSpace(customerId))
-            throw new ArgumentException("ID клієнта не може бути порожнім", nameof(customerId));
+            throw new ArgumentException("ID РєР»С–С”РЅС‚Р° РЅРµ РјРѕР¶Рµ Р±СѓС‚Рё РїРѕСЂРѕР¶РЅС–Рј", nameof(customerId));
 
         if (!DateOnly.TryParseExact(date, "yyyy-MM-dd",
             CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            throw new ArgumentException("Некоректна дата замовлення", nameof(date));
+            throw new ArgumentException("РќРµРєРѕСЂРµРєС‚РЅР° РґР°С‚Р° Р·Р°РјРѕРІР»РµРЅРЅСЏ", nameof(date));
 
         return new Order(id.Trim(), customerId.Trim(), date);
     }
@@ -40,7 +40,7 @@ public sealed class Order
     public void AddLine(string productId, string name, decimal price, int quantity)
     {
         if (Status != OrderStatus.Draft)
-            throw new InvalidOperationException($"Не можна змінювати замовлення зі статусом {Status}");
+            throw new DomainException($"РќРµ РјРѕР¶РЅР° Р·РјС–РЅСЋРІР°С‚Рё Р·Р°РјРѕРІР»РµРЅРЅСЏ Р·С– СЃС‚Р°С‚СѓСЃРѕРј {Status}");
 
         _lines.Add(OrderLine.Create(productId, name, price, quantity));
     }
@@ -60,9 +60,9 @@ public sealed class Order
             if (Status == OrderStatus.Draft &&
                 nextStatus == OrderStatus.Confirmed &&
                 _lines.Count == 0)
-                throw new InvalidOperationException("Не можна підтвердити порожнє замовлення");
+                throw new DomainException("РќРµ РјРѕР¶РЅР° РїС–РґС‚РІРµСЂРґРёС‚Рё РїРѕСЂРѕР¶РЅС” Р·Р°РјРѕРІР»РµРЅРЅСЏ");
 
-            throw new InvalidOperationException($"Перехід {Status} -> {nextStatus} заборонений");
+            throw new DomainException($"РџРµСЂРµС…С–Рґ {Status} -> {nextStatus} Р·Р°Р±РѕСЂРѕРЅРµРЅРёР№");
         }
 
         Status = nextStatus;
@@ -93,7 +93,7 @@ public sealed class Order
         foreach (OrderLineDto lineDto in dto.Lines ?? [])
         {
             if (!string.Equals(lineDto.OrderId, order.Id, StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("ID замовлення у рядку не збігається");
+                throw new ArgumentException("ID Р·Р°РјРѕРІР»РµРЅРЅСЏ Сѓ СЂСЏРґРєСѓ РЅРµ Р·Р±С–РіР°С”С‚СЊСЃСЏ");
 
             OrderLine line = OrderLine.FromDto(lineDto);
             order.AddLine(line.ProductId, line.Name, line.Price, line.Quantity);
@@ -108,12 +108,12 @@ public sealed class Order
         else if (!Enum.TryParse(dto.Status, true, out savedStatus) ||
                  !Enum.IsDefined(savedStatus))
         {
-            throw new ArgumentException($"Невідомий статус замовлення: {dto.Status}");
+            throw new ArgumentException($"РќРµРІС–РґРѕРјРёР№ СЃС‚Р°С‚СѓСЃ Р·Р°РјРѕРІР»РµРЅРЅСЏ: {dto.Status}");
         }
 
         if (dto.Status is not null &&
             dto.IsConfirmed != (savedStatus == OrderStatus.Confirmed))
-            throw new ArgumentException("Статус і ознака підтвердження у DTO не збігаються");
+            throw new ArgumentException("РЎС‚Р°С‚СѓСЃ С– РѕР·РЅР°РєР° РїС–РґС‚РІРµСЂРґР¶РµРЅРЅСЏ Сѓ DTO РЅРµ Р·Р±С–РіР°СЋС‚СЊСЃСЏ");
 
         if (savedStatus == OrderStatus.Confirmed)
             order.Confirm();
@@ -125,6 +125,6 @@ public sealed class Order
 
     public override string ToString()
     {
-        return $"Замовлення {Id}, клієнт {CustomerId}, дата {Date}, сума {Total:F2} грн, статус: {Status}";
+        return $"Р—Р°РјРѕРІР»РµРЅРЅСЏ {Id}, РєР»С–С”РЅС‚ {CustomerId}, РґР°С‚Р° {Date}, СЃСѓРјР° {Total:F2} РіСЂРЅ, СЃС‚Р°С‚СѓСЃ: {Status}";
     }
 }
