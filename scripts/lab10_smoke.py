@@ -32,6 +32,15 @@ def main():
     call("GET", "/health", 200)
     orders, _ = call("GET", "/api/orders", 200)
     assert isinstance(orders, list)
+    expected = [o for o in orders if any("c-002" in s.lower() for s in
+        [o["id"], o["customer"], *[v for line in o["lines"]
+            for v in (line["productId"], line["productName"]) ]])]
+    first, _ = call("GET", "/api/orders?page=1&pageSize=2&search=C-002", 200)
+    second, _ = call("GET", "/api/orders?page=2&pageSize=2&search=C-002", 200)
+    assert first["total"] == second["total"] == len(expected)
+    assert first["items"] == expected[:2] and second["items"] == expected[2:4]
+    invalid, _ = call("GET", "/api/orders?page=0&pageSize=101", 400)
+    assert {"page", "pageSize"}.issubset(invalid["errors"])
     spec, _ = call("GET", "/openapi/v1.json", 200)
     for route, methods in {
         "/api/orders": {"get", "post"},
@@ -71,7 +80,8 @@ def main():
         call("POST", "/api/orders", 400, {**updated, "lines": [
             {**updated["lines"][0], "quantity": "abc"}]})
         # SampleData includes a confirmed order; editing it must not reset its state.
-        call("PUT", "/api/orders/DEMO-003", 409, updated)
+        conflict, _ = call("PUT", "/api/orders/DEMO-003", 409, updated)
+        assert conflict["status"] == 409 and conflict["title"] == "Порушення бізнес-правила"
     finally:
         call("DELETE", path, 204)
     call("GET", path, 404)

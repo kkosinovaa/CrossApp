@@ -15,3 +15,5 @@ public sealed record OrderDto(string Id, string Customer, string CreatedAt,
 }
 
 public sealed record OrderTotalDto(string Id, decimal Total, string Currency);
+
+public sealed record PagedOrdersDto(IReadOnlyList<OrderDto> Items, int Total);

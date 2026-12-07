@@ -80,3 +80,22 @@ GET {{baseUrl}}/api/orders/{{create.response.body.$.id}}
 
 ### OpenAPI
 GET {{baseUrl}}/openapi/v1.json
+
+### Pagination and search (200, total 3 on fresh seed)
+GET {{baseUrl}}/api/orders?page=1&pageSize=2&search=C-002
+
+### Second page (200, one item on fresh seed)
+GET {{baseUrl}}/api/orders?page=2&pageSize=2&search=C-002
+
+### Invalid pagination (400)
+GET {{baseUrl}}/api/orders?page=0&pageSize=101
+
+### Confirmed order cannot be replaced (409 via global handler)
+PUT {{baseUrl}}/api/orders/DEMO-003
+Content-Type: application/json
+
+{
+  "customer": "C-100",
+  "createdAt": "2026-12-07",
+  "lines": [{ "productId": "P-100", "productName": "Laptop", "quantity": 2, "price": 25000 }]
+}

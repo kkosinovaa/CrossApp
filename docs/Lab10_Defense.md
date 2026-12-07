@@ -81,3 +81,52 @@
 - За бажанням: dotnet test, 204 і наступний 404, total = 450.
 - Таблицю маршрутів узяти з README. Пояснити, чому DTO окремо від домену,
   та описати Singleton/Scoped/Transient. Не вставляти очікуваний результат як фактичний.
+
+
+## Доповнення після реалізації опційних завдань
+
+У первинному подкасті описано версію до додаткових завдань. Зміни стосуються
+валідації, обробки 409, GET списку й тестів. SaveOrderRequest більше не містить
+TryValidate: правила винесені у FluentValidation. У CreateOrder та ReplaceOrder
+більше немає локальних catch DomainException. Решта маршрутизації, DTO,
+Core, DI Singleton, коди CRUD і план основного захисту залишаються актуальними.
+
+**1. Пагінація.** Відкрити `src/Api/Endpoints/OrderEndpoints.cs`, метод ListOrders,
+показати параметри page, pageSize, search; порядок Where -> Skip -> Take.
+`total` — число всіх збігів до пагінації. Без параметрів — старий масив, із
+параметрами — DTO PagedOrdersDto з items і total. Стабільне сортування за ID.
+Демонстрація: GET /api/orders?page=1&pageSize=2&search=C-002 (для чистого
+запуску два з трьох записів), потім page=2 (один). page=0 -> 400.
+
+**2. FluentValidation.** Відкрити `src/Api/Validation/SaveOrderRequestValidator.cs`:
+RuleFor для клієнта, дати, списку; RuleForEach для позицій. У
+`OrderValidationFilter.cs` показати виклик ValidateAsync та перетворення
+помилок на словник errors. У `OrderEndpoints.cs` показати
+AddEndpointFilter<OrderValidationFilter>() на POST і PUT. У `Program.cs` —
+AddScoped<IValidator<SaveOrderRequest>, SaveOrderRequestValidator>().
+Фільтр виконується перед делегатом маршруту; за невалідних даних повертає 400,
+не викликаючи next. Якщо все валідно, передає керування через next(context).
+Невірний JSON може бути відхилений ще до виклику фільтра під час binding.
+
+**3. Глобальні доменні винятки.** Відкрити `src/Api/Errors/DomainExceptionHandler.cs`.
+IExceptionHandler.TryHandleAsync перевіряє тип винятку; DomainException ->
+409 ProblemDetails, true означає «оброблено». Інші винятки -> false, стандартна
+обробка. У Program.cs показати AddExceptionHandler та UseExceptionHandler.
+Демонстрація: правильний PUT для DEMO-003 (підтверджене замовлення) -> 409.
+Не плутати 400 (некоректні поля) та 409 (коректні поля, але заборонена дія).
+
+**4. Інтеграційні тести.** Відкрити `tests/Api.Tests/OrderApiTests.cs`.
+WebApplicationFactory<Program> запускає справжній pipeline API через тестовий
+сервер без ручного запуску Kestrel на 5080. HttpClient надсилає HTTP-запити,
+перевіряються коди, заголовки, JSON і поведінка сховища. Модульний тест
+перевіряє окрему логіку Core, інтеграційний — зв'язок маршруту, DI, фільтра,
+серіалізації та сховища. `public partial class Program { }` робить точку входу
+доступною тестовому проєкту. Команда `dotnet test tests/Api.Tests` запускає
+п'ять інтеграційних тестів; `dotnet test` — також сім старих модульних.
+
+Для доповнення звіту після фактичної перевірки зробити скріншоти:
+- Пагінація/пошук (items і total).
+- PUT DEMO-003 -> 409 із ProblemDetails.
+- dotnet test: фактичні результати 7 модульних + 5 інтеграційних тестів.
+- За потреби невалідний POST або PUT з повідомленнями FluentValidation.
+Не зазначати, що нові тести пройшли, до фактичного запуску.

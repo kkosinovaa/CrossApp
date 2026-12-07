@@ -255,7 +255,7 @@ Scalar та OpenAPI доступні лише в Development. Профіль `ht
 
 | Метод | Маршрут | Тіло | Коди |
 |---|---|---|---|
-| GET | `/api/orders` | — | 200 |
+| GET | `/api/orders` (опційно `page`, `pageSize`, `search`) | — | 200, 400 |
 | GET | `/api/orders/{id}` | — | 200, 404 |
 | POST | `/api/orders` | SaveOrderRequest | 201, 400, 409 |
 | PUT | `/api/orders/{id}` | SaveOrderRequest | 200, 400, 404, 409 |
@@ -315,10 +315,50 @@ python scripts/lab10_smoke.py
 завершуються синхронно; Task тут визначає контракт для майбутнього EF Core,
 а не імітує асинхронне I/O. Старі синхронні методи збережено для CLI.
 `AddProblemDetails`, `UseExceptionHandler`, `UseStatusCodePages` стандартизують
-помилки; DomainException обробляється як 409 у відповідних маршрутах.
+помилки; DomainException обробляється як 409 глобальним DomainExceptionHandler.
 
 З попередніх робіт додано необхідний мінімум: DomainException (успадкований від
 InvalidOperationException для сумісності зі старим CLI), Task-контракт і
 CancellationToken, 7 модульних тестів, конфігурацію API та валюту. Окремі завдання
 ЛР8/9 (асинхронний імпорт, Ctrl+C у CLI, файловий JSON-експорт, user-secrets)
 не входять до цього оновлення. Методичка ЛР10 дозволяє InMemory-сховище.
+
+
+### Додаткові завдання ЛР №10
+
+1. Пагінація та пошук: `GET /api/orders?page=1&pageSize=2&search=C-002`.
+   Пошук без урахування регістру за ID замовлення, ID клієнта, ID і назвою товару.
+   Спочатку фільтрація і стабільне сортування за ID, потім Skip/Take.
+   `total` — кількість записів після пошуку, до пагінації; `items` — поточна сторінка.
+   Якщо заданий хоча б один параметр, типово page=1, pageSize=20; розмір 1–100,
+   пошук до 200 символів. Без параметрів збережено стару відповідь-масив.
+   Невірні межі повертають 400; сторінка за межами результатів — порожній items і total.
+2. FluentValidation 11: правила DTO перенесено до `Validation/SaveOrderRequestValidator.cs`.
+   `OrderValidationFilter` через `AddEndpointFilter` викликає валідатор для POST і PUT
+   до виконання обробника. Збережено формат `ValidationProblemDetails` і назви полів.
+   Помилки розбору JSON, що виникають до фільтра, обробляє ASP.NET Core.
+3. `Errors/DomainExceptionHandler.cs` реалізує `IExceptionHandler`, реєструється через
+   `AddExceptionHandler<DomainExceptionHandler>()`; доменні винятки перетворюються на 409
+   ProblemDetails. Для інших винятків повертає false, залишаючи стандартну обробку 500.
+   Локальні catch DomainException у POST і PUT більше не потрібні.
+4. `tests/Api.Tests` — п'ять інтеграційних тестів на WebApplicationFactory<Program>.
+   Перевіряють POST 201 + Location + GET 200, пошук/пагінацію, 400 для меж пагінації,
+   400 для невалідних POST/PUT та незмінність запису, 409 для підтвердженого замовлення.
+   Кожен тест створює свій тестовий сервер зі свіжими даними. 7 модульних тестів Core збережено.
+
+```bash
+dotnet build
+dotnet test
+dotnet test tests/Api.Tests
+curl -i 'http://localhost:5080/api/orders?page=1&pageSize=2&search=C-002'
+curl -i 'http://localhost:5080/api/orders?page=2&pageSize=2&search=C-002'
+curl -i 'http://localhost:5080/api/orders?page=0&pageSize=101'
+curl -i -X PUT 'http://localhost:5080/api/orders/DEMO-003' \
+  -H 'Content-Type: application/json' \
+  -d '{"customer":"C-100","createdAt":"2026-12-07","lines":[{"productId":"P-100","productName":"Laptop","quantity":2,"price":25000}]}'
+```
+
+Очікування для чистого запуску: C-002 має три демонстраційні замовлення,
+перша сторінка містить два, друга — одне; некоректні межі дають 400;
+DEMO-003 підтверджене і PUT дає 409. Після розпакування оновлення перевірити
+фактичний результат dotnet build / dotnet test на локальному ПК.
