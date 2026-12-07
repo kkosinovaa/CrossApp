@@ -169,3 +169,58 @@ dotnet publish src/Cli -c Release -r win-x64 --self-contained false
 - Windows 11 x64
 - Git
 - Visual Studio Code / Visual Studio
+
+## Лабораторна робота №7 — LINQ to Objects
+
+Предметна область: **Замовлення**. Усі LINQ-запити розташовані в `Core.Reports`,
+CLI виконує тільки форматування й виведення. Створено 18 тестових замовлень,
+6 клієнтів із замовленнями і 1 клієнта без замовлень для демонстрації GroupJoin.
+
+### Основні звіти
+
+| Команда | Призначення | LINQ |
+|---|---|---|
+| `report-top` | Топ-5 клієнтів за сумою замовлень | GroupBy, Select, Sum, OrderByDescending, ThenBy, Take |
+| `report-high 250` | Замовлення дорожчі за 250 грн | Where, OrderByDescending, ThenBy, Select |
+| `report-groups` | Замовлення за статусами | GroupBy, Select, Count, Sum |
+| `report-sum` | Сума, середній і максимальний чек | ToList, Sum, Average, Max |
+| `report-demo` | Демонстрація відкладеного виконання | Where, Count, ToList |
+
+### Додаткові завдання (усі 4)
+
+1. `report-join`: **GroupJoin** клієнтів і замовлень за `Customer.Id` = `Order.CustomerId`. Клієнт C-007 має нуль замовлень, але не зникає.
+2. `report-ext`: власний метод-розширення **TopBy<T,TKey>** застосовано для двох звітів: топ клієнтів і топ окремих замовлень.
+3. `report-query`: групування за статусом через **from / group / into / orderby / select**.
+4. `report-benchmark`: **Stopwatch** і 100 000 згенерованих замовлень, п'ять замірів. Порівнюються еквівалентні обчислення з проміжним `ToList()` та без нього. Величина часу залежить від ПК.
+
+### Демо відкладеного виконання
+
+`Where` створює опис запиту, а не готовий результат. Перший `Count()`
+перебирає початковий список (6 замовлень понад 250 грн). Після додавання ще
+одного замовлення повторний `Count()` повертає 7. Після `ToList()` результат
+фіксується, тому очищення джерела не впливає на кількість елементів у знімку (7).
+
+### LINQ: методний і запитний синтаксис
+
+Методний синтаксис (`GroupBy().Select().OrderByDescending()`) зручний для
+композиції простих операторів і повторного використання. Запитний синтаксис
+(`from ... group ... into ... orderby ... select ...`) наочніше показує ключ
+групування. Обидва реалізують LINQ to Objects і повертають ті самі DTO; порядок
+у разі рівності основного ключа може відрізнятися, якщо немає другого ключа.
+
+### Запуск
+
+```powershell
+dotnet build
+dotnet run --project src/Cli --framework net10.0 -- report-top
+dotnet run --project src/Cli --framework net10.0 -- report-high 250
+dotnet run --project src/Cli --framework net10.0 -- report-groups
+dotnet run --project src/Cli --framework net10.0 -- report-sum
+dotnet run --project src/Cli --framework net10.0 -- report-demo
+dotnet run --project src/Cli --framework net10.0 -- report-join
+dotnet run --project src/Cli --framework net10.0 -- report-ext
+dotnet run --project src/Cli --framework net10.0 -- report-query
+dotnet run --project src/Cli --framework net10.0 -- report-benchmark
+```
+
+Джерелом залишається `IEnumerable<Order>`, результати звітів — `record` DTO або іменований кортеж. Порожнє джерело обробляється, топ має другий ключ сортування. PLINQ та LINQ to SQL не використовуються.

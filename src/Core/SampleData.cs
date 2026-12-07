@@ -15,14 +15,22 @@ public static class SampleData
 
             order.AddLine(
                 $"P-{i:000}",
-                $"����� {i}",
+                $"Товар {i}",
                 100m + i,
                 1 + i % 3);
 
             if (i % 3 == 0)
                 order.Confirm();
+            else if (i % 5 == 0)
+                order.Cancel();
 
             yield return order;
         }
+    }
+
+    public static IEnumerable<Customer> Customers()
+    {
+        for (int i = 1; i <= 7; i++)
+            yield return Customer.Create($"C-{i:000}", $"Клієнт {i}");
     }
 }
