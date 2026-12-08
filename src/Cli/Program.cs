@@ -10,6 +10,20 @@ using Core.Reports;
 using Core.Services;
 using Core.Storage;
 
+if (Cli.Lab09Runner.IsCommand(args))
+{
+    await Cli.Lab09Runner.RunAsync(args);
+    return;
+}
+
+if (args.Contains("--lab08"))
+{
+    await Cli.Lab08Runner.RunAsync(args);
+    return;
+}
+
+
+
 string? reportCommand = args.FirstOrDefault(a =>
     a is "report-top" or "report-high" or "report-groups"
         or "report-sum" or "report-demo" or "report-join"
@@ -475,8 +489,7 @@ static void RunLab05(string[] args)
 
     if (args.Contains("--file"))
     {
-        string dataPath = Path.Combine(
-            AppContext.BaseDirectory, "data", "orders.json");
+        string dataPath = Cli.Lab09Configuration.Load(args).DataFile;
 
         Console.WriteLine($"JSON-файл: {dataPath}");
     }
@@ -625,8 +638,7 @@ static class StoreFactory
     {
         bool useFile = args.Contains("--file");
 
-        string dataPath = Path.Combine(
-            AppContext.BaseDirectory, "data", "orders.json");
+        string dataPath = Cli.Lab09Configuration.Load(args).DataFile;
         return useFile
             ? new FileOrderStore(dataPath)
             : new InMemoryOrderStore(SampleData.Orders());

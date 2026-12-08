@@ -5,7 +5,7 @@ using Core.Events;
 
 namespace Core.Services;
 
-public sealed class OrderService
+public sealed partial class OrderService
 {
     private readonly IOrderStore _store;
     private readonly INotificationSink? _sink;

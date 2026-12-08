@@ -9,7 +9,10 @@ public sealed class FileOrderStore : IOrderStore
 {
     private static readonly JsonSerializerOptions Options = new()
     {
-        WriteIndented = true
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     private readonly Dictionary<string, Order> _cache =
@@ -44,6 +47,12 @@ public sealed class FileOrderStore : IOrderStore
         _loaded = true;
     }
 
+    public void Export()
+    {
+        EnsureLoaded();
+        Flush();
+    }
+
     private void Flush()
     {
         Directory.CreateDirectory(
@@ -53,9 +62,16 @@ public sealed class FileOrderStore : IOrderStore
             .Select(order => order.ToDto())
             .ToList();
 
-        File.WriteAllText(
-            _path,
-            JsonSerializer.Serialize(dtos, Options));
+        var tmp = _path + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, Options));
+            File.Move(tmp, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
     }
 
     public IReadOnlyList<Order> List()
@@ -76,8 +92,8 @@ public sealed class FileOrderStore : IOrderStore
         EnsureLoaded();
 
         if (_cache.ContainsKey(item.Id))
-            throw new InvalidOperationException(
-                $"Замовлення з id={item.Id} уже існує.");
+            throw new DomainException(
+                $"пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅ id={item.Id} пїЅпїЅпїЅ пїЅпїЅпїЅпїЅ.");
 
         _cache.Add(item.Id, item);
         Flush();
@@ -89,8 +105,8 @@ public sealed class FileOrderStore : IOrderStore
         EnsureLoaded();
 
         if (!_cache.ContainsKey(item.Id))
-            throw new InvalidOperationException(
-                $"Замовлення з id={item.Id} не знайдено.");
+            throw new DomainException(
+                $"пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅ id={item.Id} пїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ.");
 
         _cache[item.Id] = item;
         Flush();
