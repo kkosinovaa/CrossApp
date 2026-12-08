@@ -425,3 +425,70 @@ CROSSAPP_DATA_PATH=/tmp/crossapp-demo dotnet run --project src/Cli --framework n
 `export --seed` додає три демонстраційні замовлення лише до порожнього сховища. `export` без seed записує наявну колекцію (можливо порожню). `import` читає файл у пам'ять, `import --input <file>` додає нові записи із зовнішнього файлу у налаштоване файлове сховище. Дублікати ідентифікаторів пропускаються. Перевірка секрету друкує лише факт наявності, не значення. Для локальної розробки секрет зберігається в %APPDATA%/Microsoft/UserSecrets/<UserSecretsId>/secrets.json або ~/.microsoft/usersecrets/<UserSecretsId>/secrets.json. Не додавайте секрет у git.
 
 Перевірка шляхів: з кореня запустіть `dotnet run --project src/Cli --framework net10.0 -- config`, з src/Cli — `dotnet run --framework net10.0 -- config`. Шлях має збігатися. `dotnet test` перевіряє попередні роботи, JSON round-trip та абсолютний шлях. Перед комітом перевірити `git status` і `git diff`.
+
+
+## Лабораторна робота №11. EF Core та SQLite
+
+У проєкт додано Infrastructure для роботи з базою даних
+SQLite через Entity Framework Core.
+
+### Структура бази даних
+
+- Orders — замовлення.
+- OrderLines — товарні позиції замовлення.
+- __EFMigrationsHistory — історія міграцій.
+
+Між Orders та OrderLines реалізовано зв'язок 1:N
+з каскадним видаленням.
+
+### Конфігурація
+
+| Ключ | Значення |
+|---|---|
+| ConnectionStrings:AppDb | Data Source=data/app.db |
+
+Файл бази даних: src/Api/data/app.db.
+
+### Створення міграції
+
+```bash
+dotnet ef migrations add InitialCreate --project src/Infrastructure --startup-project src/Api
+```
+
+### Застосування міграцій
+
+```bash
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+```
+
+### Запуск API
+
+```bash
+dotnet run --project src/Api --urls http://localhost:5080
+```
+
+Scalar: http://localhost:5080/scalar/v1
+
+### Скидання бази даних
+
+Зупинити API, закрити DB Browser, видалити файл app.db
+та його службові файли, якщо вони існують.
+Повторно виконати database update.
+
+Увага: при цьому всі збережені замовлення видаляються.
+
+### Тестування
+
+```bash
+dotnet build
+dotnet test
+```
+
+API-тести використовують окремі тимчасові бази даних.
+Основна база даних не змінюється під час тестування.
+
+### Результат
+
+Реалізовано постійне зберігання замовлень у SQLite.
+Дані зберігаються після перезапуску API.
+HTTP-маршрути та доменні моделі залишилися незмінними.

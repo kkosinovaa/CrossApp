@@ -61,11 +61,13 @@ public sealed class FileOrderStore : IOrderStore
         List<OrderDto> dtos = _cache.Values
             .Select(order => order.ToDto())
             .ToList();
-
+        //1
         var tmp = _path + ".tmp";
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, Options));
+           //2
+           File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, Options));
+            //3
             File.Move(tmp, _path, overwrite: true);
         }
         finally
