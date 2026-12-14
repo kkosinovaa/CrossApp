@@ -1,0 +1,122 @@
+@page "/orders/{Id}"
+@using Web.Contracts
+@using Web.Services
+@using System.Text.RegularExpressions
+@inject OrdersApiClient Api
+@inject NavigationManager Navigation
+<PageTitle>Редактор замовлення</PageTitle>
+<h1>@(IsNew ? "Створення замовлення" : "Редагування замовлення")</h1>
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (editContext is null)
+{
+    @if (error is null) { <p>Завантаження...</p> }
+}
+else
+{
+    <EditForm EditContext="editContext" OnSubmit="SaveAsync" FormName="order">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="mb-3">
+            <label>Клієнт</label>
+            <InputText class="form-control" @bind-Value="model.CustomerId" />
+            <ValidationMessage For="@(() => model.CustomerId)" />
+        </div>
+        <div class="mb-3">
+            <label>Дата (yyyy-MM-dd)</label>
+            <InputText type="date" class="form-control" @bind-Value="model.Date" />
+            <ValidationMessage For="@(() => model.Date)" />
+        </div>
+        <h4>Товари</h4>
+        @foreach (var line in model.Lines)
+        {
+            <div class="border rounded p-3 mb-2" @key="line">
+                <div class="row g-2">
+                    <div class="col-md-3"><label>ID товару</label><InputText class="form-control" @bind-Value="line.ProductId" /><ValidationMessage For="@(() => line.ProductId)" /></div>
+                    <div class="col-md-4"><label>Назва</label><InputText class="form-control" @bind-Value="line.Name" /><ValidationMessage For="@(() => line.Name)" /></div>
+                    <div class="col-md-2"><label>Ціна</label><InputNumber class="form-control" @bind-Value="line.Price" /><ValidationMessage For="@(() => line.Price)" /></div>
+                    <div class="col-md-2"><label>Кількість</label><InputNumber class="form-control" @bind-Value="line.Quantity" /><ValidationMessage For="@(() => line.Quantity)" /></div>
+                    <div class="col-md-1 d-flex align-items-end"><button type="button" class="btn btn-outline-danger" @onclick="() => RemoveLine(line)">×</button></div>
+                </div>
+            </div>
+        }
+        <ValidationMessage For="@(() => model.Lines)" />
+        <button type="button" class="btn btn-outline-primary mb-3" @onclick="AddLine">+ Додати товар</button>
+        <div>
+            <button type="submit" class="btn btn-primary" disabled="@saving">Зберегти</button>
+            <a class="btn btn-secondary ms-2" href="/orders">Назад</a>
+        </div>
+    </EditForm>
+}
+<a class="d-inline-block mt-3" href="/orders">До списку</a>
+@code {
+    [Parameter] public string Id { get; set; } = "new";
+    private bool IsNew => Id == "new";
+    private OrderModel model = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? serverMessages;
+    private string? error;
+    private bool saving;
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        editContext = null;
+        if (IsNew) model = new();
+        else
+        {
+            try
+            {
+                var found = await Api.FindAsync(Id);
+                if (found is null) { error = "404: Замовлення не знайдено."; return; }
+                model = found;
+            }
+            catch (HttpRequestException) { error = "Не вдалося отримати замовлення. Перевірте API."; return; }
+            catch (TaskCanceledException) { error = "API не відповідає."; return; }
+            catch (System.Text.Json.JsonException) { error = "Не вдалося прочитати відповідь API."; return; }
+        }
+        editContext = new EditContext(model);
+        serverMessages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, e) => { serverMessages.Clear(e.FieldIdentifier); editContext.NotifyValidationStateChanged(); };
+    }
+    private void AddLine() { model.Lines.Add(new()); ClearServerErrors(); }
+    private void RemoveLine(OrderLineModel line) { model.Lines.Remove(line); ClearServerErrors(); }
+    private void ClearServerErrors() { serverMessages?.Clear(); editContext?.NotifyValidationStateChanged(); error = null; }
+    private async Task SaveAsync()
+    {
+        if (saving || editContext is null || serverMessages is null) return;
+        ClearServerErrors();
+        if (!editContext.Validate()) return;
+        saving = true;
+        try
+        {
+            var result = IsNew ? await Api.CreateAsync(model) : await Api.UpdateAsync(Id, model);
+            if (result.Ok) { Navigation.NavigateTo("/orders"); return; }
+            error = result.Message;
+            if (result.Errors is not null)
+            {
+                foreach (var pair in result.Errors)
+                {
+                    var key = pair.Key;
+                    var match = Regex.Match(key, @"^\$?\.?lines\[(\d+)\]\.(\w+)$", RegexOptions.IgnoreCase);
+                    FieldIdentifier field;
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out var index) && index >= 0 && index < model.Lines.Count)
+                    {
+                        var property = typeof(OrderLineModel).GetProperties().FirstOrDefault(p => p.Name.Equals(match.Groups[2].Value, StringComparison.OrdinalIgnoreCase));
+                        field = new FieldIdentifier(model.Lines[index], property?.Name ?? match.Groups[2].Value);
+                    }
+                    else
+                    {
+                        var name = key.TrimStart('$', '.');
+                        var property = typeof(OrderModel).GetProperties().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                        field = new FieldIdentifier(model, property?.Name ?? name);
+                    }
+                    serverMessages.Add(field, pair.Value);
+                }
+                editContext.NotifyValidationStateChanged();
+            }
+        }
+        finally { saving = false; }
+    }
+}

@@ -1,0 +1,8 @@
+Extract into CrossApp root, next to src and the solution. Run from CMD:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Apply-Lab09.ps1
+
+Then:
+dotnet run --project src/Cli --framework net10.0 -- export --seed
+dotnet run --project src/Cli --framework net10.0 -- import
+
+The installer updates existing files, creates a backup in the system temp directory, installs configuration packages and runs build/test. It does not commit or push. If a patch fails, send the full terminal output. The .NET build was not run in the packaging environment.

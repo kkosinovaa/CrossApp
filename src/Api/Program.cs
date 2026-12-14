@@ -45,6 +45,10 @@ builder.Services.AddDbContext<AppDbContext>(
 
 builder.Services.AddScoped<IOrderStore, EfOrderStore>();
 
+var webOrigin = builder.Configuration["Cors:WebOrigin"]
+    ?? throw new InvalidOperationException("Cors:WebOrigin is missing");
+builder.Services.AddCors(options => options.AddPolicy("web", policy =>
+    policy.WithOrigins(webOrigin).AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -66,6 +70,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health",
     () => TypedResults.Ok(new { status = "ok" }));
 
+app.UseCors("web");
 app.MapOrders();
 
 app.Run();

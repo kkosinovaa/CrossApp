@@ -1,0 +1,49 @@
+@page "/orders"
+@using Web.Contracts
+@using Web.Services
+@inject OrdersApiClient Api
+<PageTitle>Замовлення</PageTitle>
+<h1>Замовлення</h1>
+<a class="btn btn-primary mb-3" href="/orders/new">Створити замовлення</a>
+<button class="btn btn-outline-secondary mb-3 ms-2" @onclick="LoadAsync">Оновити</button>
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (items is null)
+{
+    <p>Завантаження...</p>
+}
+else if (items.Count == 0)
+{
+    <p>Замовлень ще немає.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead><tr><th>ID</th><th>Клієнт</th><th>Дата</th><th>Статус</th><th>Сума, грн</th><th>Дії</th></tr></thead>
+            <tbody>
+            @foreach (var item in items)
+            {
+                <tr><td>@item.Id</td><td>@item.CustomerId</td><td>@item.Date</td><td>@item.Status</td><td>@item.Total.ToString("F2")</td>
+                <td><a href="@($"/orders/{Uri.EscapeDataString(item.Id)}")">Редагувати</a></td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@code {
+    private List<OrderModel>? items;
+    private string? error;
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        error = null;
+        items = null;
+        try { items = await Api.ListAsync(); }
+        catch (HttpRequestException ex) { error = ex.StatusCode is null ? "API недоступний. Перевірте, чи запущено src/Api." : $"Помилка API: {(int)ex.StatusCode.Value}"; }
+        catch (TaskCanceledException) { error = "API не відповідає."; }
+        catch (System.Text.Json.JsonException) { error = "Не вдалося прочитати відповідь API."; }
+    }
+}

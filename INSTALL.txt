@@ -1,0 +1,6 @@
+1. Extract ALL files directly into your existing CrossApp root (not a separate project).
+2. Open PowerShell in the CrossApp root.
+3. Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\Apply-Lab08.ps1
+4. The script edits existing OrderService and Program.cs, updates domain exception uses, adds the test project if needed and runs build/test.
+5. If there is an error, send the complete terminal output. Existing tests from other labs may require adjustment if they expect exact InvalidOperationException rather than DomainException.
+6. See LAB08.md for demo commands. This package implements the required tasks, not the four optional exercises.

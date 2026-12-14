@@ -492,3 +492,21 @@ API-тести використовують окремі тимчасові ба
 Реалізовано постійне зберігання замовлень у SQLite.
 Дані зберігаються після перезапуску API.
 HTTP-маршрути та доменні моделі залишилися незмінними.
+
+## ЛР12 — Blazor Web App
+
+Web працює в режимі Interactive Server: C# виконується на сервері Web, браузер отримує оновлення UI через SignalR. Web використовує типізований OrdersApiClient і не має посилання на Infrastructure або доступу до SQLite.
+
+Термінал 1: `dotnet run --project src/Api --urls http://localhost:5080`
+
+Термінал 2: `dotnet run --project src/Web --urls http://localhost:5090`
+
+Список: http://localhost:5090/orders. Scalar: http://localhost:5080/scalar/v1.
+
+Конфігурація: `Api:BaseUrl` у Web та `Cors:WebOrigin` у Api. CORS дозволяє браузерні запити з указаного origin; для server-to-server HttpClient у Interactive Server він не потрібний.
+
+| Сторінка | Маршрут UI | API | Коди |
+|---|---|---|---|
+| Список | /orders | GET /api/orders | 200 |
+| Створення | /orders/new | POST /api/orders | 201, 400, 409 |
+| Редагування | /orders/{id} | GET, PUT /api/orders/{id} | 200, 400, 404, 409 |
