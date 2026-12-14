@@ -1,23 +1,30 @@
-@page "/orders"
-@using Web.Contracts
+﻿@page "/orders"
+@using CrossApp.Contracts
 @using Web.Services
+@using Microsoft.JSInterop
+@implements IDisposable
 @inject OrdersApiClient Api
+@inject IJSRuntime JS
 <PageTitle>Замовлення</PageTitle>
 <h1>Замовлення</h1>
 <a class="btn btn-primary mb-3" href="/orders/new">Створити замовлення</a>
 <button class="btn btn-outline-secondary mb-3 ms-2" @onclick="LoadAsync">Оновити</button>
-@if (error is not null)
-{
-    <div class="alert alert-danger">@error</div>
-}
-else if (items is null)
-{
-    <p>Завантаження...</p>
-}
-else if (items.Count == 0)
-{
-    <p>Замовлень ще немає.</p>
-}
+<div class="row g-2 mb-3">
+    <div class="col-md-5"><input class="form-control" placeholder="Пошук за клієнтом, ID або товаром" value="@search" @oninput="SearchChanged" /></div>
+    <div class="col-md-4">
+        <select class="form-select" value="@sort" @onchange="SortChanged">
+            <option value="date-desc">Дата: від нових</option>
+            <option value="date-asc">Дата: від старих</option>
+            <option value="total-desc">Сума: від більшої</option>
+            <option value="total-asc">Сума: від меншої</option>
+            <option value="customer-asc">Клієнт: А–Я</option>
+        </select>
+    </div>
+</div>
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+@if (notice is not null) { <div class="alert alert-success">@notice</div> }
+@if (items is null) { @if (error is null) { <p>Завантаження...</p> } }
+else if (items.Count == 0) { <p>Замовлень не знайдено.</p> }
 else
 {
     <div class="table-responsive">
@@ -26,24 +33,66 @@ else
             <tbody>
             @foreach (var item in items)
             {
-                <tr><td>@item.Id</td><td>@item.CustomerId</td><td>@item.Date</td><td>@item.Status</td><td>@item.Total.ToString("F2")</td>
-                <td><a href="@($"/orders/{Uri.EscapeDataString(item.Id)}")">Редагувати</a></td></tr>
+                <tr @key="item.Id"><td>@item.Id</td><td>@item.Customer</td><td>@item.Date</td><td>@item.Status</td><td>@item.Total.ToString("F2")</td>
+                    <td><a href="@($"/orders/{Uri.EscapeDataString(item.Id)}")">Редагувати</a>
+                    <button class="btn btn-sm btn-outline-danger ms-2" disabled="@deleting" @onclick="() => DeleteAsync(item)">Видалити</button></td></tr>
             }
             </tbody>
         </table>
     </div>
+    <p>Знайдено: @totalCount. Сторінка @(page).</p>
+    <button class="btn btn-outline-secondary" disabled="@(page <= 1)" @onclick="PreviousPage">Назад</button>
+    <button class="btn btn-outline-secondary ms-2" disabled="@((long)page * pageSize >= totalCount)" @onclick="NextPage">Далі</button>
 }
 @code {
-    private List<OrderModel>? items;
-    private string? error;
+    private List<OrderReadDto>? items;
+    private string? error, notice;
+    private string search = "", sort = "date-desc";
+    private int page = 1, pageSize = 20, totalCount;
+    private bool deleting, disposed;
+    private CancellationTokenSource? loadCts;
     protected override Task OnInitializedAsync() => LoadAsync();
+    private Task SearchChanged(ChangeEventArgs e) { search = e.Value?.ToString() ?? ""; page = 1; return LoadAsync(); }
+    private Task SortChanged(ChangeEventArgs e) { sort = e.Value?.ToString() ?? "date-desc"; page = 1; return LoadAsync(); }
+    private Task PreviousPage() { if (page > 1) page--; return LoadAsync(); }
+    private Task NextPage() { if ((long)page * pageSize < totalCount) page++; return LoadAsync(); }
     private async Task LoadAsync()
     {
+        if (disposed) return;
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = new CancellationTokenSource();
+        var ct = loadCts.Token;
         error = null;
         items = null;
-        try { items = await Api.ListAsync(); }
-        catch (HttpRequestException ex) { error = ex.StatusCode is null ? "API недоступний. Перевірте, чи запущено src/Api." : $"Помилка API: {(int)ex.StatusCode.Value}"; }
-        catch (TaskCanceledException) { error = "API не відповідає."; }
-        catch (System.Text.Json.JsonException) { error = "Не вдалося прочитати відповідь API."; }
+        try
+        {
+            var result = await Api.ListAsync(search, sort, page, ct);
+            if (ct.IsCancellationRequested || disposed) return;
+            items = result.Items; totalCount = result.TotalCount; pageSize = result.PageSize;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) { if (!disposed && !ct.IsCancellationRequested) error = "API не відповідає."; }
+        catch (HttpRequestException ex) { if (!disposed && !ct.IsCancellationRequested) error = ex.StatusCode is null ? "API недоступний. Перевірте, чи запущено src/Api." : $"Помилка API: {(int)ex.StatusCode.Value}"; }
+        catch (System.Text.Json.JsonException) { if (!disposed && !ct.IsCancellationRequested) error = "Не вдалося прочитати відповідь API."; }
     }
+    private async Task DeleteAsync(OrderReadDto item)
+    {
+        if (deleting || disposed) return;
+        deleting = true;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", $"Видалити замовлення клієнта {item.Customer}?")) return;
+            if (disposed) return;
+            var result = await Api.DeleteAsync(item.Id);
+            if (disposed) return;
+            if (!result.Ok) { error = result.Message; notice = null; return; }
+            notice = "Замовлення видалено.";
+            if (items?.Count == 1 && page > 1) page--;
+            await LoadAsync();
+        }
+        catch (JSDisconnectedException) { }
+        finally { deleting = false; }
+    }
+    public void Dispose() { disposed = true; loadCts?.Cancel(); loadCts?.Dispose(); }
 }

@@ -510,3 +510,10 @@ Web працює в режимі Interactive Server: C# виконується �
 | Список | /orders | GET /api/orders | 200 |
 | Створення | /orders/new | POST /api/orders | 201, 400, 409 |
 | Редагування | /orders/{id} | GET, PUT /api/orders/{id} | 200, 400, 404, 409 |
+
+
+### ЛР12 — додаткові завдання
+- DELETE /api/orders/{id}: підтвердження у браузері, оновлення списку через HttpClient без повного перезавантаження.
+- GET /api/orders/query?search=C-100&sort=total-desc&page=1&pageSize=20: пошук, сортування і пагінація виконуються на Api до повернення результату.
+- src/Contracts: спільні OrderReadDto, OrderLineReadDto, OrderQueryResult для Api і Web. Перевага — однаковий контракт списку, недолік — залежність клієнта та сервера від спільної версії бібліотеки. Старі CRUD DTO залишено без змін для сумісності.
+- CancellationTokenSource: скасування попереднього GET при новому пошуку, зміні сортування або виході зі сторінки. Токен передається HttpClient. POST/PUT/DELETE не скасовуються автоматично, щоб не створювати невизначеність щодо результату запису.

@@ -2,6 +2,7 @@
 @using Web.Contracts
 @using Web.Services
 @using System.Text.RegularExpressions
+@implements IDisposable
 @inject OrdersApiClient Api
 @inject NavigationManager Navigation
 <PageTitle>Редактор замовлення</PageTitle>
@@ -59,8 +60,14 @@ else
     private ValidationMessageStore? serverMessages;
     private string? error;
     private bool saving;
+    private CancellationTokenSource? loadCts;
+    private bool disposed;
     protected override async Task OnParametersSetAsync()
     {
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = new CancellationTokenSource();
+        var ct = loadCts.Token;
         error = null;
         editContext = null;
         if (IsNew) model = new();
@@ -68,14 +75,17 @@ else
         {
             try
             {
-                var found = await Api.FindAsync(Id);
+                var found = await Api.FindAsync(Id, ct);
+                if (ct.IsCancellationRequested || disposed) return;
                 if (found is null) { error = "404: Замовлення не знайдено."; return; }
                 model = found;
             }
             catch (HttpRequestException) { error = "Не вдалося отримати замовлення. Перевірте API."; return; }
-            catch (TaskCanceledException) { error = "API не відповідає."; return; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (OperationCanceledException) { error = "API не відповідає."; return; }
             catch (System.Text.Json.JsonException) { error = "Не вдалося прочитати відповідь API."; return; }
         }
+        if (ct.IsCancellationRequested || disposed) return;
         editContext = new EditContext(model);
         serverMessages = new ValidationMessageStore(editContext);
         editContext.OnFieldChanged += (_, e) => { serverMessages.Clear(e.FieldIdentifier); editContext.NotifyValidationStateChanged(); };
@@ -92,6 +102,7 @@ else
         try
         {
             var result = IsNew ? await Api.CreateAsync(model) : await Api.UpdateAsync(Id, model);
+            if (disposed) return;
             if (result.Ok) { Navigation.NavigateTo("/orders"); return; }
             error = result.Message;
             if (result.Errors is not null)
@@ -103,12 +114,15 @@ else
                     FieldIdentifier field;
                     if (match.Success && int.TryParse(match.Groups[1].Value, out var index) && index >= 0 && index < model.Lines.Count)
                     {
-                        var property = typeof(OrderLineModel).GetProperties().FirstOrDefault(p => p.Name.Equals(match.Groups[2].Value, StringComparison.OrdinalIgnoreCase));
+                        var fieldName = match.Groups[2].Value.Equals("productName", StringComparison.OrdinalIgnoreCase) ? "Name" : match.Groups[2].Value;
+                        var property = typeof(OrderLineModel).GetProperties().FirstOrDefault(p => p.Name.Equals(fieldName, StringComparison.OrdinalIgnoreCase));
                         field = new FieldIdentifier(model.Lines[index], property?.Name ?? match.Groups[2].Value);
                     }
                     else
                     {
                         var name = key.TrimStart('$', '.');
+                        if (name.Equals("customer", StringComparison.OrdinalIgnoreCase)) name = "CustomerId";
+                        if (name.Equals("createdAt", StringComparison.OrdinalIgnoreCase)) name = "Date";
                         var property = typeof(OrderModel).GetProperties().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                         field = new FieldIdentifier(model, property?.Name ?? name);
                     }
@@ -118,5 +132,11 @@ else
             }
         }
         finally { saving = false; }
+    }
+    public void Dispose()
+    {
+        disposed = true;
+        loadCts?.Cancel();
+        loadCts?.Dispose();
     }
 }

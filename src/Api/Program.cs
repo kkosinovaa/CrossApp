@@ -72,6 +72,7 @@ app.MapGet("/health",
 
 app.UseCors("web");
 app.MapOrders();
+Api.Endpoints.OrderQueryEndpoints.MapOrderQuery(app);
 
 app.Run();
 
